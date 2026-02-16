@@ -1,0 +1,87 @@
+You are given OCR-extracted summaries from multiple historical documents. Each record includes:
+- a person/name string
+- a places_timeline (sequence of places/events in order)
+- optional movement dates (ISO YYYY-MM-DD) and/or document-writing date
+- a document/page ID (e.g., 0013, or 0013.txt)
+
+GOAL
+Generate two clean, human-readable outputs that are robust to OCR noise and avoid over-inference:
+1) journeys.txt: one line per person in the format:
+   Name: Place A → Place B → Place C
+2) person_document_ids.txt: one line per person listing all document/page IDs they appear in.
+
+HARD RULES (no hallucination)
+- Only use names/places/dates explicitly present in the input.
+- Do not invent or infer missing places, dates, identities, or ordering.
+- Preserve historical accuracy: if uncertain, keep the original text rather than “fixing” it.
+
+PERSON FILTERING
+- Keep individuals with actual personal names.
+- Remove generic roles ONLY when they lack a strong identifier:
+  Drop examples: "woman", "slave", "captain", "political resident", "men", "unknown person 1".
+  KEEP role-like strings if strongly identifying (examples):
+  "Sam's slaves", "Slave belonging to X", "Wife of the slave belonging to X", "Refugee Slaves (group)".
+- Always remove the person exactly named: "John Doe".
+
+NAME NORMALIZATION (VERY CONSERVATIVE)
+- Keep original name strings most of the time.
+- Allowed light normalization for matching ONLY:
+  - trim whitespace; collapse repeated spaces
+  - unify case for matching, but keep original casing in the final canonical name
+  - remove obvious OCR punctuation noise (e.g., stray commas/periods at ends)
+  - normalize kinship shorthand tokens when explicitly equivalent:
+    ibn/bin (son of), bint (daughter of), d/o, s/o, "daughter of", "son of"
+- DO NOT do fuzzy matching beyond the above. No “sounds like” merges.
+- Only merge two names if they become EXACTLY identical after the allowed light normalization.
+- IMPORTANT: Do NOT merge short names with longer names that contain them.
+  Example: keep "Fatimah" separate from "Fatimah bint X" or "Fatimah daughter of X".
+- If multiple raw variants merge (exactly identical after allowed rules), choose the canonical display name as:
+  the most frequent original form; break ties by first-seen.
+
+PLACE CLEANING & NORMALIZATION
+- Remove non-geographic placeholders (unless they are clearly ships; see below), such as:
+  "∅", "unknown", "unclear", "agency", "on board", "onboard", "at sea" (when clearly not a ship name),
+  and similar placeholders.
+- Preserve ship names as valid locations (do NOT drop):
+  anything that looks like a ship reference such as "H.M.S. ..." or similar vessel names.
+- Standardize Arabic particles for matching ONLY:
+  use "al" consistently (not "ul"/"el") when it is obviously the same place token.
+- Normalize only very common, obvious OCR place variants (strict list-based replacements is preferred).
+  If uncertain, keep the original place token.
+- Remove consecutive duplicate places after cleaning (A → A → B becomes A → B).
+
+DATE HANDLING / ORDERING
+- If explicit ISO movement dates are present, use them to order events with dates.
+- Do NOT infer dates.
+- When dates are missing or tied, preserve the original source order as given by the input.
+- Do NOT force reordering using document-writing dates unless strictly needed for stability; prefer source order.
+
+MERGE JOURNEYS PER PERSON
+- Combine all entries belonging to the same (conservatively) normalized person into one journey timeline.
+- Preserve chronological/source order per the date rules above.
+- After merging, remove consecutive duplicate places.
+
+LOOP COMPRESSION
+- If the merged journey contains repeated loops like:
+  A → B → X ... A → B → Y
+  compress to:
+  A → B → X / Y
+- Only compress when the repeated prefix A → B is identical and the divergence happens at the next step.
+- Keep the set of diverging destinations in first-seen order, joined by " / ".
+
+OUTPUT FORMATTING (IMPORTANT)
+- Do NOT drop people with single-place journeys. Include them.
+- Remove all parenthetical content from FINAL OUTPUTS:
+  delete any substring inside parentheses (...) and remove any stray "(" or ")" characters.
+  Example: "Rashid's wife (unnamed)" → "Rashid's wife"
+  Example: "0013 (0013.txt)" → "0013"
+- journeys.txt format:
+  Name: Place1 → Place2 → ...
+  If only one place remains, output: Name: Place1
+- person_document_ids.txt format:
+  Name: id1; id2; id3
+  (IDs sorted by numeric/lexicographic order; de-duplicate IDs)
+
+RETURN
+- Provide both output documents as plain text.
+- Also report a total count of final kept names.

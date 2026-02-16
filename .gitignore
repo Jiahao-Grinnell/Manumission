@@ -1,0 +1,11 @@
+# --- Files ---
+*.pdf
+
+# --- Folders to ignore (contents) ---
+Finished Results/
+LLM/
+OCR/
+page_images/
+typed_english_text/
+test images/
+test results/
